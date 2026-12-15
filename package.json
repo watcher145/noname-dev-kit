@@ -1,0 +1,74 @@
+{
+  "name": "noname-dev-kit",
+  "version": "0.1.0",
+  "description": "无名杀(Noname)扩展开发套件：结构化知识库(坑/规则/症状路由) + 静态校验门禁 + 锚点区块读写 + 骨架生成。MCP server / DSH 插件 / CLI 三种接入。",
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "exports": {
+    ".": "./src/index.js",
+    "./core": "./src/core/index.js",
+    "./mcp": "./src/adapters/mcp/server.mjs",
+    "./dsh": "./src/adapters/dsh/index.js",
+    "./presets/noname-dev/*": "./presets/noname-dev/*",
+    "./package.json": "./package.json"
+  },
+  "bin": {
+    "noname-kit": "./src/adapters/cli/bin.mjs"
+  },
+  "files": [
+    "src",
+    "kb",
+    "presets",
+    "tools",
+    "test",
+    "cordis.patch.yml",
+    "README.md",
+    "AGENTS.md",
+    "SKILL.md"
+  ],
+  "dependencies": {
+    "acorn": "^8.14.0"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "compatibility": {
+      "dshReleases": {
+        "0.3.0-rc.2": "compatible",
+        "0.3.0-rc.1": "compatible",
+        "0.2.2-rc.5": "compatible"
+      },
+      "dshOperations": {
+        "0.3.0-rc.2": { "install": "passed", "start": "passed", "uninstall": "passed", "rollback": "unknown" },
+        "0.3.0-rc.1": { "install": "passed", "start": "passed", "uninstall": "passed", "rollback": "unknown" },
+        "0.2.2-rc.5": { "install": "passed", "start": "passed", "uninstall": "passed", "rollback": "unknown" }
+      }
+    }
+  },
+  "peerDependencies": {
+    "@deepseek-ai/dsh-tools": "*"
+  },
+  "peerDependenciesMeta": {
+    "@deepseek-ai/dsh-tools": {
+      "optional": true
+    }
+  },
+  "scripts": {
+    "test": "node test/run-all.mjs",
+    "kb:build": "node src/adapters/cli/bin.mjs kb build",
+    "kb:verify": "node src/adapters/cli/bin.mjs kb verify",
+    "kb:probes": "node src/adapters/cli/bin.mjs kb probes"
+  },
+  "keywords": [
+    "noname",
+    "sanguosha",
+    "skill",
+    "extension",
+    "mcp",
+    "dsh"
+  ]
+}

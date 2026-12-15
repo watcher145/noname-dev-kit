@@ -1,0 +1,185 @@
+{
+  "version": 1,
+  "routes": [
+    {
+      "match": ["确认按钮", "没有确认", "无法确认", "卡在选目标", "选完目标没反应"],
+      "pitfalls": ["P-backup-filterok", "P-forced-no-confirm"],
+      "docs": ["使用一张牌类技能写法.md"],
+      "note": "印牌（viewAs 虚拟牌）场景优先怀疑 backup 没给 filterOk；非印牌场景怀疑 forced"
+    },
+    {
+      "match": ["_modValue", "get.value 崩", "reading '_modValue'", "ai 回调收到 undefined", "选牌时崩"],
+      "pitfalls": ["P-ai-param-button", "P-ai-param-card"],
+      "docs": [],
+      "note": "AI 回调参数类型用反了：button 型 API 用 .link，card 型 API 直接当牌"
+    },
+    {
+      "match": ["countCards", "reading 'countCards'", "ai2", "选目标时崩"],
+      "pitfalls": ["P-ai2-noarg"],
+      "docs": [],
+      "note": "ai2 在 selectTarget 的 range[1]==0 时被无参调用"
+    },
+    {
+      "match": ["不触发", "不发动", "没反应", "完全不弹", "技能没反应"],
+      "pitfalls": ["P-filter-triggername", "P-trigger-role-player", "P-temp-skill-expire-same", "P-cost-result-passthrough"],
+      "docs": ["坑-清单.md"],
+      "note": "多时机用 event.name 判分支 / trigger 角色写错 / expire 与 trigger 同名 / cost 字段没透传"
+    },
+    {
+      "match": ["is not defined", "ReferenceError", "StepCompiler", "闭包"],
+      "pitfalls": ["P-step-compiler-closure", "P-extension-esm-import"],
+      "docs": [],
+      "note": "同步 content 被 StepCompiler 重建丢闭包，或 ESM 没 import 引擎全局"
+    },
+    {
+      "match": ["双动画", "动画播两次", "日志两条", "发动日志重复"],
+      "pitfalls": ["P-trigger-auto-logskill"],
+      "docs": [],
+      "note": "触发技 content 里手动 logSkill（引擎已自动 log）"
+    },
+    {
+      "match": ["没有取消按钮", "无法取消", "「可以」变成「必须」", "取消不了"],
+      "pitfalls": ["P-cost-forced-cancel", "P-forced-no-confirm"],
+      "docs": [],
+      "note": "cost 里的选择传了 forced"
+    },
+    {
+      "match": ["str.startsWith", "textbutton", "四选一崩", "点技能崩"],
+      "pitfalls": ["P-textbutton-order"],
+      "docs": [],
+      "note": "textbutton 子项是 [link, str] 不是 [str, link]"
+    },
+    {
+      "match": ["放不开", "放宽失效", "选不出目标", "mod 没生效", "undefined 不生效"],
+      "pitfalls": ["P-mod-undefined"],
+      "docs": [],
+      "note": "mod 回调 return undefined ≠ 放行，放行要 return true"
+    },
+    {
+      "match": ["记错人", "名单记反", "弃置者", "discarder"],
+      "pitfalls": ["P-discarder-vs-player"],
+      "docs": [],
+      "note": "discard 事件的 player 是牌主，弃置者是 discarder"
+    },
+    {
+      "match": ["漏了一半", "弃牌没触发", "双触发", "触发两次"],
+      "pitfalls": ["P-discard-pile-dual-path"],
+      "docs": [],
+      "note": "牌进弃牌堆有 cardsDiscard 与 lose 两条路径"
+    },
+    {
+      "match": ["反复亮出", "同一张牌", "重复亮出", "亮出同一张"],
+      "pitfalls": ["P-reveal-to-pile-top"],
+      "docs": [],
+      "note": "亮出不满足条件放回了牌堆顶"
+    },
+    {
+      "match": ["无限循环", "死循环", "反复使用", "一直用同一张", "回合卡住"],
+      "pitfalls": ["P-usednow-loop"],
+      "docs": [],
+      "note": "使用结算后牌回到弃牌堆，需用 Set 记已用牌"
+    },
+    {
+      "match": ["明置", "看不到牌面", "faceup_tag", "明置没效果"],
+      "pitfalls": ["P-mingzhi-visible-tag"],
+      "docs": [],
+      "note": "明置要用 addShownCards + visible_ 前缀，addCardKnower 只是知情"
+    },
+    {
+      "match": ["角标", "markcount", "数字不显示", "角标空白", "mark 不出现"],
+      "pitfalls": ["P-numeric-mark-storage"],
+      "docs": ["呈现与可视化标准.md"],
+      "note": "加成值没 addMark 进 storage"
+    },
+    {
+      "match": ["旋转", "一直在转", "转换技图标转"],
+      "pitfalls": ["P-zhuanhuanji-rotate"],
+      "docs": [],
+      "note": "$changeZhuanhuanji 无条件 rotate，要用 $zhuanhuanji 覆盖"
+    },
+    {
+      "match": ["展示了", "亮出", "日志文案"],
+      "pitfalls": ["P-showcards-flash"],
+      "docs": [],
+      "note": "showCards 第 3 参决定「亮出了」/「展示了」"
+    },
+    {
+      "match": ["技能失效", "描述不变灰", "失效标记", "重复呈现"],
+      "pitfalls": ["P-skill-disable-mark"],
+      "docs": ["坑-技能失效与标记显示.md"],
+      "note": "失效呈现是被禁技能描述变灰，不要额外挂 mark"
+    },
+    {
+      "match": ["盲选", "看不到选的牌", "观看后选不出"],
+      "pitfalls": ["P-chooseplayercard-blind"],
+      "docs": [],
+      "note": "choosePlayerCard 选他人手牌是背面，用 chooseCardButton 一体"
+    },
+    {
+      "match": ["多余询问", "是否对自己使用", "多余确认", "印桃"],
+      "pitfalls": ["P-choose-use-target-confirm"],
+      "docs": ["使用一张牌类技能写法.md"],
+      "note": "chooseUseTarget 对 toself 牌弹确认，用预填目标 + forced 跳过"
+    },
+    {
+      "match": ["拼点", "chooseToCompare", "天辩", "拼点判定", "winner"],
+      "pitfalls": ["P-compare-meanwhile", "P-custom-compare-contract"],
+      "docs": ["拼点类技能写法.md"],
+      "note": "逐比 vs 共同拼点；自建机制要满足七条兼容契约"
+    },
+    {
+      "match": ["同时选择", "选队", "并发", "联机选择"],
+      "pitfalls": ["P-chooseanyol"],
+      "docs": [],
+      "note": "多人同时选择用 game.chooseAnyOL"
+    },
+    {
+      "match": ["全角", "中文标点", "SyntaxError", "Unexpected token"],
+      "pitfalls": ["P-fullwidth-punctuation"],
+      "docs": [],
+      "note": "代码区全角标点"
+    },
+    {
+      "match": ["底牌没消耗", "黑牌还在手里", "装备牌没失去", "useCard 牌没失去"],
+      "pitfalls": ["P-use-card-lost-cards"],
+      "docs": [],
+      "note": "useCard 要显式传底牌作第 2 参"
+    },
+    {
+      "match": ["计次", "次数", "addCount", "杀次数", "距离限制"],
+      "pitfalls": ["P-use-card-addcount"],
+      "docs": ["使用一张牌类技能写法.md"],
+      "note": "useCard 第 4 参 false = addCount:false；跳距离要判定+结算两层"
+    },
+    {
+      "match": ["toself", "洞烛先机", "无中生有对别人", "目标限自身"],
+      "pitfalls": ["P-toself-metadata"],
+      "docs": ["使用一张牌类技能写法.md"],
+      "note": "toself 是纯元数据，每张牌读自己的 filterTarget"
+    },
+    {
+      "match": ["getParent", "if (!evt)", "守卫失效", "未命中也进分支"],
+      "pitfalls": ["P-getparent-truthy"],
+      "docs": [],
+      "note": "getParent(name) 未命中返回 {} 真值，必须核对 .name"
+    },
+    {
+      "match": ["AI 永远不用", "AI 不发动", "order", "check 写进 ai"],
+      "pitfalls": ["P-legacy-83", "P-legacy-78"],
+      "docs": ["总结：无名杀技能AI模式分类对照.md"],
+      "note": "主动/转化技缺 ai.order，或 check 写进了 ai"
+    },
+    {
+      "match": ["有技能却不弹按钮", "hiddenCard", "窗口类型错"],
+      "pitfalls": [],
+      "docs": ["响应与抵消.md"],
+      "note": "缺 hiddenCard / 窗口类型错 / 目标不可用"
+    },
+    {
+      "match": ["点了没效果", "效果没发生", "事件没 await"],
+      "pitfalls": ["P-cost-result-passthrough"],
+      "docs": ["选择环节写法.md"],
+      "note": "目标非法 / 牌不在预期区域 / 事件没 await / cost 字段没透传"
+    }
+  ]
+}

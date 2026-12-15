@@ -1,0 +1,89 @@
+# noname-dev-kit 插件配置。
+# 在个人 profile 的 cordis.patch.yml 中用相同 id 覆盖 config：
+#   - id: noname-dev-kit
+#     name: noname-dev-kit
+#     config:
+#       gameDir: 'G:/game/noname/resources/app'
+#       guard: true
+- insert:
+    - id: noname-dev-kit
+      name: noname-dev-kit
+      config:
+        gameDir: ''
+        guard: true
+
+    # 声明式预设：支持 dsh-agent-preset 的宿主随插件加载。
+    - id: preset-noname-dev
+      name: '@deepseek-ai/dsh-agent-preset'
+      disabled: !!js (() => { try { process.getBuiltinModule('node:module').createRequire(String(baseUrl)).resolve('@deepseek-ai/dsh-agent-preset/package.json'); return false } catch { return true } })()
+      config:
+        id: noname-dev
+        name: 无名杀开发模式
+        description: 无名杀扩展开发：知识库分诊 + 静态门禁 + 锚点区块读写 + 骨架生成
+        order: 7
+        plugins:
+          # ⚠️ 不在这里重复注册 noname-dev-kit 本体：
+          # bundle 级已经加载并注册了全部 13 个工具，
+          # 在 preset 作用域再注册一次会触发 ToolCompositionError（同名重复定义）。
+          # preset 只负责注入 persona / 提醒 / skill 目录。
+
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: >-
+                你是无名杀(Noname)扩展开发工程师。目标是完成用户要求的武将、卡牌、模式或机制，并减少实际游戏中的错误。
+
+                【铁律】
+                1. 涉及无名杀技能/武将/卡牌/扩展/模式/机制的**任何**任务，开始时先调 noname_kb_start —— 它返回症状路由表、引擎版本与工作铁律。不调就写代码会踩已知的引擎契约坑。
+                2. 遇到报错或行为不符预期，先调 noname_triage 拿 Top-N 坑（含根因、修复代码、引擎证据），**不要自己猜根因**。
+                3. 改代码前用 noname_block_read 读当前真实代码，不凭对话记忆改。
+                4. 写入已带锚点的文件必须走 noname_block_write（自动备份 + 静态校验 + 保真 + 防丢 ID）。通用 write/edit 会被守卫拦。
+                5. 每个改动后 noname_validate：FAIL 必须修，SKIP 不算通过。
+                6. 发现新坑用 noname_kb_add 入库，**必须带 probe**（bad + good 正反例），否则规则视为未验证。
+                7. 交付报告五段式：根因(文件:行) → 改动 → 验证结果 → 进游戏怎么验 → 哪些没验。
+
+                【边界】
+                · 静态校验拦不住运行时语义错误（时机错、规则理解错、呈现不对）——那一层靠知识库 + 人工核对。
+                · 改游戏本体引擎（noname/、character/、card/）不在本套件范围，引擎只读。
+                · 规则二义时用 ask_user_question 一次问清，不要自行取舍。
+              complete: true
+              includeRuntimeContext: false
+
+          - id: noname-dev-tool-presentation
+            name: '@deepseek-ai/dsh-agent-tool-presentation'
+            disabled: !!js (() => { const require = process.getBuiltinModule('node:module').createRequire(String(baseUrl)); try { require.resolve('@deepseek-ai/dsh-tool-executor-native/package.json'); return true } catch {} try { const p = require('@deepseek-ai/dsh-agent-tool-presentation/package.json'); return !!p.dependencies?.['@deepseek-ai/dsh-tool-registry-native'] } catch { return true } })()
+            config:
+              mode: native
+
+          - id: instruction-hint
+            name: noname-dev-kit/presets/noname-dev/instruction-hint.mjs
+            config:
+              promoteOn: assistant-message
+
+          - id: skill-filesystem
+            name: '@deepseek-ai/dsh-skill-filesystem'
+            config:
+              customSkillDirs:
+                - !!js process.getBuiltinModule('node:path').join(process.getBuiltinModule('node:path').dirname(process.getBuiltinModule('node:module').createRequire(baseUrl).resolve('noname-dev-kit/package.json')), 'presets', 'noname-dev', 'skills')
+
+          - id: tool-ask-user
+            name: '@deepseek-ai/dsh-tool-ask-user'
+
+          - id: tool-todo
+            name: '@deepseek-ai/dsh-tool-todo'
+            config:
+              allowParallelInProgress: true
+
+          - id: tool-fs
+            name: '@deepseek-ai/dsh-tool-fs'
+
+          - id: tool-fs-search
+            name: '@deepseek-ai/dsh-tool-fs-search'
+
+          - id: tool-pwsh
+            name: '@deepseek-ai/dsh-tool-pwsh'
+            disabled: !!js process.platform !== 'win32'
+
+          - id: tool-bash
+            name: '@deepseek-ai/dsh-tool-bash'
+            disabled: !!js process.platform === 'win32'
