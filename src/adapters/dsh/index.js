@@ -71,19 +71,36 @@ function isAnchoredExtensionFile(candidate, extRoot, baseDirs) {
 	return false;
 }
 
-/** 从 bash/pwsh 命令里粗略提取可能写入的路径（保守：命中即检查）。 */
+/** 从 bash/pwsh 命令里粗略提取可能写入的路径（只针对明确的写/重定向形态，不拦只读命令）。 */
 function commandTargets(command) {
 	const out = [];
-	const re = /(?:>|>>|tee\s+|mv\s+|cp\s+)\s*("([^"]+)"|'([^']+)'|([^\s;|&<>()]+))/g;
+	const re = /(?:(?:^|[;\s|&])(?:tee|mv|cp|rm|del|ri|Remove-Item|Move-Item|Copy-Item|Set-Content|Add-Content|Out-File)\s+(?:-[a-zA-Z]+\s+)*|(?<![=!<>])>>?\s*)("([^"]+)"|'([^']+)'|([^\s;|&<>()]+))/gi;
 	let m;
-	while ((m = re.exec(command))) out.push(m[2] || m[3] || m[4]);
+	while ((m = re.exec(command))) {
+		const target = m[2] || m[3] || m[4];
+		if (target && !target.startsWith("-")) out.push(target);
+	}
 	return out;
+}
+
+/** 当前执行上下文中 noname_block_write 是否可用（避免“工具不可见却被守卫死锁”）。 */
+function hasBlockWriteTool(ctx, exec) {
+	if (typeof ctx.tools?.get === "function" && !ctx.tools.get("noname_block_write")) {
+		return false;
+	}
+	const agentTools = exec?.agent?.tools;
+	if (Array.isArray(agentTools)) {
+		return agentTools.some((t) => (typeof t === "string" ? t : t?.name) === "noname_block_write");
+	}
+	if (agentTools instanceof Set || agentTools instanceof Map) {
+		return agentTools.has("noname_block_write");
+	}
+	return true;
 }
 
 export function apply(ctx, config) {
 	const resolved = resolveGameDir(config?.gameDir);
 	const gameDir = resolved.gameDir || "";
-	const guardEnabled = config?.guard !== false && process.env.NONAME_KIT_GUARD !== "off";
 	const extRoot = gameDir ? join(resolve(gameDir), "extension") : null;
 
 	const tool = (name2, description, inputSchema, handler) =>
@@ -141,10 +158,17 @@ export function apply(ctx, config) {
 	tool("noname_kb_probes", "探针自检：验证每条机器检查规则能区分正反例。", { type: "object", properties: {}, required: [] }, () => ops.kbProbes());
 
 	tool(
+		"noname_search_reference",
+		"在原生 character/、扩展 extension/ 与卡牌 card/ 中按描述、模糊同义词或 ID 检索参考实现与源码片段。",
+		{ type: "object", properties: { query: { type: "string" }, scope: { type: "string", enum: ["all", "native", "extension", "card"] }, byId: { type: "boolean" }, top: { type: "integer" } }, required: ["query"] },
+		(args) => ops.searchReference(args.query, { gameDir, scope: args.scope, byId: args.byId, top: args.top })
+	);
+
+	tool(
 		"noname_validate",
-		"静态校验代码字符串或文件/目录。FAIL 必须修，SKIP 不算通过。",
-		{ type: "object", properties: { code: { type: "string" }, path: { type: "string" } } },
-		(args) => (args.code ? ops.validate(args.code, { file: args.path || "input" }) : ops.validatePath(args.path))
+		"静态校验代码字符串或文件/目录。支持 block（如 skill:threed_fujiang）仅校验单区块，避免存量噪音。",
+		{ type: "object", properties: { code: { type: "string" }, path: { type: "string" }, block: { type: "string" } } },
+		(args) => (args.code ? ops.validate(args.code, { file: args.path || "input" }) : ops.validatePath(args.path, { block: args.block }))
 	);
 
 	tool("noname_block_list", "列出文件里的锚点区块。", { type: "object", properties: { file: { type: "string" } }, required: ["file"] }, (args) => ops.blockRead(args.file, null));
@@ -172,22 +196,45 @@ export function apply(ctx, config) {
 	);
 
 	tool(
+		"noname_block_rollback",
+		"将文件回滚到最近一次自动备份的版本（恢复前会另存当前状态）。",
+		{ type: "object", properties: { file: { type: "string" }, backupFile: { type: "string" } }, required: ["file"] },
+		(args) => ops.blockRollback(args.file, { backupFile: args.backupFile })
+	);
+
+	tool(
 		"noname_scaffold",
-		"生成骨架：extension / skill / mode / mechanic。",
+		"生成骨架：extension / character / skill / card / mode / mechanic。",
 		{
 			type: "object",
-			properties: { kind: { type: "string", enum: ["extension", "skill", "mode", "mechanic"] }, name: { type: "string" }, idPrefix: { type: "string" }, style: { type: "string", enum: ["module", "classic"] }, id: { type: "string" }, title: { type: "string" }, desc: { type: "string" } },
+			properties: { kind: { type: "string", enum: ["extension", "character", "skill", "card", "mode", "mechanic"] }, name: { type: "string" }, idPrefix: { type: "string" }, style: { type: "string", enum: ["module", "classic"] }, id: { type: "string" }, title: { type: "string" }, desc: { type: "string" }, type: { type: "string" }, subtype: { type: "string" }, fullimage: { type: "boolean" }, destroy: { type: "string" }, sex: { type: "string" }, group: { type: "string" }, hp: { type: "integer" }, skills: { type: "array", items: { type: "string" } }, designer: { type: "string" }, pack: { type: "string" } },
 			required: ["kind"],
 		},
 		(args) => ops.scaffold(args.kind, args)
 	);
 
+	tool(
+		"noname_design_skill",
+		"技能/卡牌一站式设计编排（L0-A位图交集 + 原生参考 + AI/呈现规范 + 关联陷阱 + L0-B扩展质量评级与蓝图）。",
+		{ type: "object", properties: { description: { type: "string" }, mode: { type: "string", enum: ["create", "modify"] }, preferExt: { type: "string" }, top: { type: "integer" } }, required: ["description"] },
+		(args) => ops.designSkill(args.description, { gameDir, mode: args.mode || "create", preferExt: args.preferExt, top: args.top || 6 })
+	);
+
+	tool(
+		"noname_engine_lookup",
+		"底层引擎源码 AST 直查（content.js / player.js 等的方法签名、写入字段与行号切片）。",
+		{ type: "object", properties: { query: { type: "string" }, top: { type: "integer" }, maxLines: { type: "integer" } }, required: ["query"] },
+		(args) => ops.engineLookup(args.query, { gameDir, top: args.top || 5, maxLines: args.maxLines || 45 })
+	);
+
 	tool("noname_ext_list", "列出游戏目录下的扩展包。", { type: "object", properties: {}, required: [] }, () => ops.listExtensions(gameDir));
 
-	// ── 收窄守卫：只拦「已带锚点」的 extension 文件 ──
+	// ── 收窄守卫：只拦「已带锚点」的 extension 文件（运行时查开关 + 工具可见性） ──
 	if (typeof ctx.tools?.guard === "function") {
 		ctx.tools.guard((exec) => {
-			if (!guardEnabled || !extRoot || !GUARDED_TOOLS.has(exec.name)) return undefined;
+			if (config?.guard === false || process.env.NONAME_KIT_GUARD === "off") return undefined;
+			if (!extRoot || !GUARDED_TOOLS.has(exec.name)) return undefined;
+			if (!hasBlockWriteTool(ctx, exec)) return undefined;
 
 			const baseDirs = [];
 			const cwd = exec.agent?.session?.header?.cwd;

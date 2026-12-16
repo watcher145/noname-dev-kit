@@ -1,0 +1,11 @@
+{
+  "id": "BP-from-scratch-protocol",
+  "title": "L0-B 从零设计与新机制搭建协议（当原生与扩展均无可直接复用的案例时）",
+  "steps": [
+    "1. 拆解描述七要素：谁(player/source/target/global) × 何时(裸名/Begin/End/After) × 条件(仅描述字面) × 代价(可取消与否) × 效果 × 持续期 × 边界。",
+    "2. 引擎 AST 直查核实原语：调用 noname_engine_lookup 检查目标事件字段（如 content.js 中 useCard/lose/judge/damage 的属性名）、mod 键名、Player 原型方法签名。",
+    "3. 选型状态载体：跨事件计数用 addMark/storage；临时修改用 addTempSkill（expire 避开同名 trigger）；多态技能用 zhuanhuanji + dynamicTranslate；多段选择用 async cost/content + .forResult()。",
+    "4. 编写确定性 AI：触发技补 check；主动技显式写 ai.order + ai.result；印牌技写顶层 hiddenCard + respond/save 标签；多分支防循环。",
+    "5. 自动门禁与规则自检：先运行 noname_validate 静态门禁，再逐项人工对照边界清单（死人 isIn / 空区 / 多目标 / 取消路径）。"
+  ]
+}

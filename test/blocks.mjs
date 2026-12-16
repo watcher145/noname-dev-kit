@@ -49,10 +49,11 @@ check("replace 后原内容已消失", !replaced.code.includes("damageAfter"));
 check("replace 不影响其他技能", replaced.code.includes("bbb:"));
 check("replace 后仍只有 1 个区块", listBlocks(replaced.code).length === 1);
 
-// 4. write 追加
+// 4. write 追加到对象字面量内部
 const appended = writeBlocks(SRC, [{ kind: "skill", id: "ccc", code: "\tccc: { content() {} }," }]);
 check("append 成功", appended.errors.length === 0, appended.errors.join("; "));
-check("append 动作标记", appended.written[0]?.action === "appended");
+check("append 动作标记为对象内插入", appended.written[0]?.action === "inserted_in_object");
+check("append 后仍在对象内部", appended.code.trimEnd().endsWith("};"));
 check("append 后有 2 个区块", listBlocks(appended.code).length === 2);
 check("append 带锚点", appended.code.includes("//#noname-kit-begin skill:ccc"));
 
@@ -90,6 +91,20 @@ const file = join(dir, "probe.js");
 writeFileSync(file, appended.code, "utf8");
 const res = spawnSync(process.execPath, ["--check", file], { encoding: "utf8" });
 check("加锚后 node --check 通过", res.status === 0, res.stderr);
+
+// 9. AST 定位：存量无锚点属性虚拟只读 + 首次按需加锚 + 保真
+const legacySrc = `export default {\n\toldSkill: {\n\t\taudio: 2,\n\t},\n};\n`;
+const virtRead = readBlock(legacySrc, "skill", "oldSkill");
+check("无锚点存量属性支持虚拟只读", virtRead?.virtual === true && virtRead.code.includes("oldSkill"));
+const anchored = writeBlocks(legacySrc, [{ kind: "skill", id: "oldSkill", code: "\toldSkill: {\n\t\taudio: 3,\n\t}," }]);
+check("存量属性自动加锚并替换", anchored.written[0]?.action === "anchored_replaced" && anchored.code.includes("//#noname-kit-begin skill:oldSkill"));
+check("首次加锚保真通过", checkFidelity(legacySrc, anchored.code, [{ kind: "skill", id: "oldSkill" }]).ok === true);
+
+// 10. 末尾属性本身已带 //#noname-kit-end 锚点时，新区块须插在其 end 锚点之后且保真通过
+const tailAnchoredSrc = `export const skills = {\n//#noname-kit-begin skill:first\n\tfirst: {\n\t\taudio: 2,\n\t},\n//#noname-kit-end skill:first\n};\n`;
+const afterTail = writeBlocks(tailAnchoredSrc, [{ kind: "skill", id: "second", code: "\tsecond: {\n\t\taudio: 3,\n\t}," }]);
+check("带锚点末尾属性后插入保真通过", checkFidelity(tailAnchoredSrc, afterTail.code, [{ kind: "skill", id: "second" }]).ok === true);
+check("带锚点末尾属性未被嵌套破坏", listBlocks(afterTail.code).filter((b) => !b.broken).length === 2);
 
 console.log(`\n${pass}/${pass + fail} 通过`);
 if (fail) process.exit(1);

@@ -15,12 +15,81 @@
  */
 import { readFileSync, writeFileSync, existsSync, mkdirSync, copyFileSync } from "node:fs";
 import { join, dirname } from "node:path";
+import { parse } from "acorn";
 
 const BEGIN_RE = /^[ \t]*\/\/#noname-kit-begin\s+([\w]+):([\w\u4e00-\u9fff-]+)[ \t\r]*$/;
 const END_RE = /^[ \t]*\/\/#noname-kit-end\s+([\w]+):([\w\u4e00-\u9fff-]+)[ \t\r]*$/;
 const ANCHOR_LINE_RE = /^[ \t]*\/\/#noname-kit-(begin|end)\s+/;
 
 export const KINDS = ["skill", "character", "card", "translate", "mode", "mechanic"];
+
+function parseAst(code) {
+	for (const sourceType of ["module", "script"]) {
+		try {
+			return parse(code, { ecmaVersion: "latest", sourceType, locations: true });
+		} catch {}
+	}
+	return null;
+}
+
+/** 找到文件里主导出/顶层对象字面量（如 export default { ... } 或 export const xxx = { ... }）。 */
+function findContainerObject(ast) {
+	if (!ast?.body?.length) return null;
+	const candidates = [];
+	const namedVars = new Map();
+
+	for (const stmt of ast.body) {
+		if (stmt.type === "VariableDeclaration") {
+			for (const decl of stmt.declarations) {
+				if (decl.id?.type === "Identifier" && decl.init?.type === "ObjectExpression") {
+					namedVars.set(decl.id.name, decl.init);
+					candidates.push({ node: decl.init, priority: 2 });
+				}
+			}
+		} else if (stmt.type === "ExportNamedDeclaration" && stmt.declaration?.type === "VariableDeclaration") {
+			for (const decl of stmt.declaration.declarations) {
+				if (decl.id?.type === "Identifier" && decl.init?.type === "ObjectExpression") {
+					namedVars.set(decl.id.name, decl.init);
+					candidates.push({ node: decl.init, priority: 4 });
+				}
+			}
+		} else if (stmt.type === "ExportDefaultDeclaration") {
+			if (stmt.declaration?.type === "ObjectExpression") {
+				candidates.push({ node: stmt.declaration, priority: 5 });
+			} else if (stmt.declaration?.type === "Identifier" && namedVars.has(stmt.declaration.name)) {
+				candidates.push({ node: namedVars.get(stmt.declaration.name), priority: 5 });
+			}
+		} else if (stmt.type === "ExpressionStatement" && stmt.expression?.type === "AssignmentExpression") {
+			const right = stmt.expression.right;
+			if (right?.type === "ObjectExpression") {
+				candidates.push({ node: right, priority: 3 });
+			}
+		}
+	}
+	if (!candidates.length) return null;
+	candidates.sort((a, b) => (b.priority - a.priority) || (b.node.properties.length - a.node.properties.length));
+	return candidates[0].node;
+}
+
+/** 在对象字面量（或顶层容器）中按属性名查找未加锚的存量属性行范围。 */
+function findAstPropertySpan(code, id) {
+	const ast = parseAst(code);
+	if (!ast) return null;
+	const container = findContainerObject(ast);
+	if (!container) return null;
+	for (const prop of container.properties) {
+		if (prop.type !== "Property") continue;
+		const keyName = prop.key?.type === "Identifier" ? prop.key.name : prop.key?.type === "Literal" ? String(prop.key.value) : null;
+		if (keyName === id) {
+			return {
+				startLine: prop.loc.start.line,
+				endLine: prop.loc.end.line,
+				container,
+			};
+		}
+	}
+	return { startLine: null, endLine: null, container };
+}
 
 /**
  * 列出文件里的锚点区块。
@@ -55,24 +124,39 @@ export function listBlocks(code) {
 	return blocks;
 }
 
-/** 读一个区块的内容（不含锚点行）。 */
+/** 读一个区块的内容（不含锚点行；无锚点时用 AST 虚拟只读）。 */
 export function readBlock(code, kind, id) {
 	const lines = code.split(/\r?\n/);
 	const block = listBlocks(code).find((b) => b.kind === kind && b.id === id && !b.broken);
-	if (!block) return null;
-	return {
-		kind,
-		id,
-		startLine: block.startLine,
-		endLine: block.endLine,
-		code: lines.slice(block.innerStart - 1, block.innerEnd).join("\n"),
-	};
+	if (block) {
+		return {
+			kind,
+			id,
+			startLine: block.startLine,
+			endLine: block.endLine,
+			code: lines.slice(block.innerStart - 1, block.innerEnd).join("\n"),
+		};
+	}
+	const astHit = findAstPropertySpan(code, id);
+	if (astHit?.startLine != null) {
+		return {
+			kind,
+			id,
+			startLine: astHit.startLine,
+			endLine: astHit.endLine,
+			code: lines.slice(astHit.startLine - 1, astHit.endLine).join("\n"),
+			virtual: true,
+		};
+	}
+	return null;
 }
 
 /**
  * 写入/替换区块。
  *   · 区块已存在 → 替换内文
- *   · 区块不存在 → 在文件末尾追加（带锚点）
+ *   · 无锚点但 AST 找到同名属性 → 自动加锚并替换（按需加锚）
+ *   · 全新条目且存在导出对象字面量容器 → 插在最后一个属性之后、闭括号之前
+ *   · 否则 → 在文件末尾追加（带锚点）
  *
  * @param {string} code 原文件内容
  * @param {Array<{kind:string, id:string, code:string}>} blocks
@@ -94,7 +178,8 @@ export function writeBlocks(code, blocks) {
 		}
 		const inner = String(item.code ?? "").replace(/\r?\n$/, "");
 		const innerLines = inner.split(/\r?\n/);
-		const existing = listBlocks(lines.join("\n")).find((b) => b.kind === item.kind && b.id === item.id && !b.broken);
+		const curCode = lines.join("\n");
+		const existing = listBlocks(curCode).find((b) => b.kind === item.kind && b.id === item.id && !b.broken);
 
 		if (existing) {
 			// 替换内文（保留锚点行与原有缩进风格）
@@ -102,8 +187,70 @@ export function writeBlocks(code, blocks) {
 			const after = lines.slice(existing.innerEnd);
 			lines = [...before, ...innerLines, ...after];
 			written.push({ kind: item.kind, id: item.id, action: "replaced" });
+			continue;
+		}
+
+		const astHit = findAstPropertySpan(curCode, item.id);
+		if (astHit?.startLine != null) {
+			// 存量无锚点属性：按需加锚并替换
+			const before = lines.slice(0, astHit.startLine - 1);
+			const after = lines.slice(astHit.endLine);
+			const endTrim = innerLines[innerLines.length - 1]?.trimEnd() || "";
+			const origEndTrim = lines[astHit.endLine - 1]?.trimEnd() || "";
+			if (origEndTrim.endsWith(",") && !endTrim.endsWith(",")) {
+				innerLines[innerLines.length - 1] = innerLines[innerLines.length - 1] + ",";
+			}
+			lines = [
+				...before,
+				`//#noname-kit-begin ${item.kind}:${item.id}`,
+				...innerLines,
+				`//#noname-kit-end ${item.kind}:${item.id}`,
+				...after,
+			];
+			written.push({ kind: item.kind, id: item.id, action: "anchored_replaced" });
+		} else if (astHit?.container) {
+			// 全新条目插入导出对象字面量内部末尾
+			const props = astHit.container.properties;
+			const endTrim = innerLines[innerLines.length - 1]?.trimEnd() || "";
+			if (!endTrim.endsWith(",")) {
+				innerLines[innerLines.length - 1] = innerLines[innerLines.length - 1] + ",";
+			}
+			if (props.length > 0) {
+				const lastProp = props[props.length - 1];
+				let insertAfterLine = lastProp.loc.end.line;
+				const lastLineText = lines[insertAfterLine - 1];
+				// 确保前一个属性末尾有逗号（保留行尾注释如的话则插在前面）
+				if (!/,\s*(?:\/\/.*)?$/.test(lastLineText)) {
+					lines[insertAfterLine - 1] = lastLineText.replace(/(\s*(?:\/\/.*)?)$/, ",$1");
+				}
+				// 若最后一个属性本身带 //#noname-kit-end 锚点，新区块必须插在其 end 锚点之后，避免嵌套破坏原锚点
+				while (insertAfterLine < lines.length && /^\s*\/\/#noname-kit-end\s+/.test(lines[insertAfterLine])) {
+					insertAfterLine++;
+				}
+				const before = lines.slice(0, insertAfterLine);
+				const after = lines.slice(insertAfterLine);
+				lines = [
+					...before,
+					`//#noname-kit-begin ${item.kind}:${item.id}`,
+					...innerLines,
+					`//#noname-kit-end ${item.kind}:${item.id}`,
+					...after,
+				];
+			} else {
+				const closeLine = astHit.container.loc.end.line;
+				const before = lines.slice(0, closeLine - 1);
+				const after = lines.slice(closeLine - 1);
+				lines = [
+					...before,
+					`//#noname-kit-begin ${item.kind}:${item.id}`,
+					...innerLines,
+					`//#noname-kit-end ${item.kind}:${item.id}`,
+					...after,
+				];
+			}
+			written.push({ kind: item.kind, id: item.id, action: "inserted_in_object" });
 		} else {
-			// 追加到文件末尾
+			// 非对象字面量文件：追加到文件末尾
 			if (lines.length && lines[lines.length - 1].trim() !== "") lines.push("");
 			lines.push(`//#noname-kit-begin ${item.kind}:${item.id}`);
 			lines.push(...innerLines);
@@ -125,17 +272,25 @@ export function writeBlocks(code, blocks) {
  */
 export function checkFidelity(oldCode, newCode, scope = []) {
 	const authorized = new Set(scope.map((s) => `${s.kind}:${s.id}`));
-	const strip = (code) => {
+	const oldAnchors = new Set(listBlocks(oldCode).filter((x) => !x.broken).map((x) => `${x.kind}:${x.id}`));
+
+	const stripNew = (code) => {
 		const lines = code.split(/\r?\n/);
 		const blocks = listBlocks(code).filter((b) => !b.broken);
 		const out = [];
 		let cursor = 0;
 		for (const b of blocks) {
-			const isAuth = authorized.has(`${b.kind}:${b.id}`);
+			const key = `${b.kind}:${b.id}`;
+			const isAuth = authorized.has(key);
 			out.push(...lines.slice(cursor, b.startLine - 1));
 			if (isAuth) {
-				// 授权区块：只保留锚点行，内文挖空
-				out.push(lines[b.startLine - 1], `/* authorized:${b.kind}:${b.id} */`, lines[b.endLine - 1]);
+				if (oldAnchors.has(key)) {
+					out.push(lines[b.startLine - 1], `/* authorized:${key} */`, lines[b.endLine - 1]);
+				} else {
+					const astInOld = findAstPropertySpan(oldCode, b.id);
+					if (astInOld?.startLine != null) out.push(`/* authorized:${key} */`);
+					// 全新插入的区块：从两侧剔除，只核对区块外原文（允许前一行补末尾逗号）
+				}
 			} else {
 				out.push(...lines.slice(b.startLine - 1, b.endLine));
 			}
@@ -144,9 +299,44 @@ export function checkFidelity(oldCode, newCode, scope = []) {
 		out.push(...lines.slice(cursor));
 		return out.join("\n");
 	};
-	const a = strip(oldCode);
-	const b = strip(newCode);
+
+	const stripOld = (code) => {
+		let lines = code.split(/\r?\n/);
+		// 先替换已有锚点
+		const blocks = listBlocks(code).filter((b) => !b.broken);
+		const out = [];
+		let cursor = 0;
+		for (const b of blocks) {
+			const key = `${b.kind}:${b.id}`;
+			out.push(...lines.slice(cursor, b.startLine - 1));
+			if (authorized.has(key)) {
+				out.push(lines[b.startLine - 1], `/* authorized:${key} */`, lines[b.endLine - 1]);
+			} else {
+				out.push(...lines.slice(b.startLine - 1, b.endLine));
+			}
+			cursor = b.endLine;
+		}
+		out.push(...lines.slice(cursor));
+		// 再把本次「首次按需加锚」的存量属性也挖空
+		let merged = out.join("\n");
+		for (const s of scope) {
+			const key = `${s.kind}:${s.id}`;
+			if (oldAnchors.has(key)) continue;
+			const astHit = findAstPropertySpan(merged, s.id);
+			if (astHit?.startLine != null) {
+				const ml = merged.split(/\r?\n/);
+				merged = [...ml.slice(0, astHit.startLine - 1), `/* authorized:${key} */`, ...ml.slice(astHit.endLine)].join("\n");
+			}
+		}
+		return merged;
+	};
+
+	const a = stripOld(oldCode);
+	const b = stripNew(newCode);
 	if (a === b) return { ok: true, changed: [] };
+	// 容许全新插入时仅在前一个属性末尾补了一个逗号
+	const normComma = (s) => s.replace(/,(\s*(?:\/\/.*)?)$/gm, "$1");
+	if (normComma(a) === normComma(b)) return { ok: true, changed: [] };
 
 	// 找出哪些未授权区块变了
 	const changed = [];

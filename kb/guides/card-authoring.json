@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "module": "L0-A Module 6: 卡牌制作与流程（Custom Card Authoring & Native Card Flow Rewriting）",
+  "partA_custom_card_authoring": {
+    "description": "自建卡牌（如 extension/群友设计 `xiaobai_dabai`“白”、装备牌 `card/extra.js`）完整规范",
+    "required_and_core_fields": {
+      "type": "\"basic\" | \"trick\" | \"delay\" | \"equip\"",
+      "subtype": "装备需填 \"equip1\"(武器)|\"equip2\"(防具)|\"equip3\"(+1马)|\"equip4\"(-1马)|\"equip5\"(宝物)",
+      "visual": "原生风格用 fullskin: true；扩展全图卡牌配 fullimage: true + image(player, card)（可动态生成/指定素材）",
+      "cardPrompt": "动态悬浮提示函数 cardPrompt(card, player)，可根据当前持牌者/游戏状态返回实时提示文案",
+      "targeting": {
+        "enable": "true 或 enable(card, player) 控制能否主动使用",
+        "selectTarget": "1 / [1,2] / -1（全局或指定范围全部合法目标）",
+        "filterTarget": "(card, player, target) => boolean（必须校验目标合法性与自身排除/区域存在）",
+        "toself": "若仅对自己生效的锦囊/延时牌",
+        "multitarget": "多目标同时结算时设为 true（或单目标依次）"
+      },
+      "lifecycle_and_destroy": {
+        "destroy": "\"discardPile\"（进弃牌堆即销毁移出游戏）或函数 (card, player, source) => boolean；两阶段销毁可配合 card.storage._selfDestroyed",
+        "skills": "装备牌/全局牌把效果技能 ID 放进 skills: [\"xxx_skill\"]，**技能 ID 必须与卡牌 ID 分离**（不要把技能对象直接塞进 card 定义里）",
+        "pile_injection": "扩展卡包启用时通过 card pack 的 list 数组按 [suit, number, cardId, nature] 注入牌堆，或仅通过技能印牌/派生生成时留空 list"
+      },
+      "ai": "必须含 ai: { basic: { order, useful, value, equipValue }, result: { target, player }, tag: { damage/recover/draw... } }"
+    },
+    "pitfalls": [
+      "切忌卡牌名 ID 与其附带技能 ID 同名（装备技能建议 <cardId>_skill，且设为 equipSkill: true）",
+      "延时锦囊需明确 modTarget 与 judge/effect，切勿漏掉无法对自己或免疫判定区的守卫",
+      "使用 destroy: 'discardPile' 时若允许特定技能先回收/重铸，须检查移除顺序或 _selfDestroyed 两段标记"
+    ]
+  },
+  "partB_native_card_flow_rewrite": {
+    "description": "改写【推心置腹】【兵临城下】【树上开花】等原生卡牌内部流程的三大正统手段（禁止改本体 card/ 源码）",
+    "step0": "先用 noname_search_reference(query, { scope: 'card' }) 或 lookupNativeCard 读清原卡的 selectTarget / content / filterTarget / tags / storage 钩子",
+    "patterns": [
+      {
+        "name": "P1: viewAs/useCard 带 card.storage 标记 + 内层触发子技",
+        "when": "原卡有阶段性内部子事件（如 gainPlayerCard / chooseCard / chooseToUse）且不需替换主干",
+        "how": "视为使用时传入 { name: 'tuixinzhifu', storage: { myHook: true } }，用 player/global 触发子技读 event.getParent('tuixinzhifu')?.card?.storage?.myHook 分流（范例：threed_tuiji）"
+      },
+      {
+        "name": "P2: init 包装 lib.card[id].content（仅对带专属 storage 的 vcard 分流）",
+        "when": "需要插入额外亮出牌交互、重排牌堆底、改写原卡内部选择分支（如【兵临城下】亮出4张牌流程）",
+        "how": "在技能 init 中缓存 lib.card[id].content 为 origContent（仅包装一次！），若 event.card?.storage?.[key] 为真走自定义扩展流程，否则原封不动 return origContent.apply(this, arguments)（范例：qunyou_yuanchou）"
+      },
+      {
+        "name": "P3: 事件字段钩子（effectCount / directHit / norespond / customdiscard）",
+        "when": "仅改结算次数、是否可响应、目标追加",
+        "how": "直接在 useCard / useCard2 / useCardToPlayered 改 trigger.effectCount、trigger.directHit.addArray(...)、trigger.targets + triggeredTargets2"
+      }
+    ]
+  }
+}

@@ -53,6 +53,18 @@ export const PITFALL_SCHEMA = {
 		tags: { type: "array", items: { type: "string" } },
 		since: { type: "string" },
 		related: { type: "array", items: { type: "string" } },
+		references: {
+			type: "array",
+			items: {
+				type: "object",
+				required: ["id"],
+				properties: {
+					id: { type: "string" },
+					source: { enum: ["native", "extension", "card"] },
+					note: { type: "string" },
+				},
+			},
+		},
 	},
 };
 

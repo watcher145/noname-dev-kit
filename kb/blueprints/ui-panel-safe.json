@@ -1,0 +1,25 @@
+{
+  "id": "BP-ui-panel-safe",
+  "title": "L0-B 自定义界面/信息面板防重叠安全蓝图",
+  "problem": "无名杀本体 layout.css 对 .dialog > .content > div 及若干容器三层内默认应用绝对定位/特定盒模型；十周年UI等美化扩展也会接管 .dui-marks 与技能框，若直接写多层嵌套 <div> 或全局 window/document 事件监听，极易出现按钮重叠、卡片遮挡、切主题崩溃。",
+  "safe_patterns": [
+    {
+      "name": "choiceList / prompt2 内嵌统计信息面板",
+      "rule": "使用 <table><tr><td> / <span> + 显式内联 style（display:inline-block / position:static / text-align），绝不在 dialog prompt 里塞三层未控定位的 <div>。",
+      "template": "const html = `<table style=\"width:100%;border-collapse:collapse;font-size:14px;\"><tr><td style=\"padding:4px 8px;\">${label}</td><td style=\"text-align:right;font-weight:bold;\">${val}</td></tr></table>`;"
+    },
+    {
+      "name": "自定义 chooseButton / 多页选择面板",
+      "rule": "用 ui.create.dialog('标题', 'hidden') + dialog.addText(...) / dialog.add([cards, 'vcard']) / ui.create.div('.buttons')，切勿绕过 ui.create 直接手拼 document.createElement 挂 body。",
+      "anti_patterns": [
+        "禁止 window.addEventListener / setInterval 轮询 DOM",
+        "禁止硬编码 <font color=...>（已废弃），统一 <span style=\"color:#...\"> 或 get.translation 颜色样式",
+        "十周年UI兼容：标准 mark 挂 markimage + intro（不要硬塞自定义 div 进 mark 图标区导致 .dui-marks 错位）；不需要在标记区弹悬浮说明的内部标记使用 _nointro 或纯 storage。"
+      ]
+    },
+    {
+      "name": "跨模式 CSS 隔离",
+      "rule": "任何扩展自定义 DOM 容器必须加专属前缀类（如 .ext_myid_panel）并在 onremove / switchToAuto / 切换对话框时彻底 remove()。"
+    }
+  ]
+}

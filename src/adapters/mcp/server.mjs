@@ -89,14 +89,33 @@ const TOOLS = [
 		handler: () => ops.kbProbes(),
 	},
 	{
-		name: "noname_validate",
-		description:
-			"静态校验一段代码或一个文件/目录。规则包括：AI 回调参数类型、ai2 无参防御、印牌 backup 缺 filterOk、mod 返回值契约、getParent 真值、filter 用 event.name、全角标点、cost 字段透传、ESM 缺 import。FAIL 必须修，SKIP 不算通过。",
+		name: "noname_search_reference",
+		description: "在原生 character/、扩展 extension/ 与卡牌 card/ 中按描述、模糊同义词或 ID 检索参考实现与源码片段。写新技能或改变卡牌流程前先调用。",
 		inputSchema: {
 			type: "object",
-			properties: { code: { type: "string", description: "代码字符串（与 path 二选一）" }, path: { type: "string", description: "文件或目录路径（与 code 二选一）" } },
+			properties: {
+				query: { type: "string", description: "完整技能描述、模糊关键词、机制或技能/卡牌 ID" },
+				scope: { type: "string", enum: ["all", "native", "extension", "card"], description: "检索范围，默认 all" },
+				byId: { type: "boolean", description: "是否按技能/卡牌 ID 精确查找" },
+				top: { type: "integer", description: "返回条数，默认 5" },
+			},
+			required: ["query"],
 		},
-		handler: (args) => (args.code ? ops.validate(args.code, { file: args.path || "input" }) : ops.validatePath(args.path)),
+		handler: (args) => ops.searchReference(args.query, { gameDir: GAME_DIR, scope: args.scope, byId: args.byId, top: args.top }),
+	},
+	{
+		name: "noname_validate",
+		description:
+			"静态校验一段代码或一个文件/目录。支持传 block（如 skill:threed_fujiang）只校验指定区块，避免大文件存量噪音。",
+		inputSchema: {
+			type: "object",
+			properties: {
+				code: { type: "string", description: "代码字符串（与 path 二选一）" },
+				path: { type: "string", description: "文件或目录路径（与 code 二选一）" },
+				block: { type: "string", description: "可选，指定只校验单个区块（如 skill:threed_fujiang）" },
+			},
+		},
+		handler: (args) => (args.code ? ops.validate(args.code, { file: args.path || "input" }) : ops.validatePath(args.path, { block: args.block })),
 	},
 	{
 		name: "noname_block_list",
@@ -130,22 +149,74 @@ const TOOLS = [
 		handler: (args) => ops.blockWrite(args.file, args.blocks, { declaredDeletes: args.declaredDeletes || [] }),
 	},
 	{
-		name: "noname_scaffold",
-		description: "生成骨架：extension（新扩展包）/ skill（单个技能）/ mode（玩法模式）/ mechanic（自定义机制）。",
+		name: "noname_block_rollback",
+		description: "将文件回滚到最近一次 noname_block_write 自动备份的版本（回滚前会另存当前状态）。",
 		inputSchema: {
 			type: "object",
 			properties: {
-				kind: { type: "string", enum: ["extension", "skill", "mode", "mechanic"] },
+				file: { type: "string" },
+				backupFile: { type: "string", description: "可选，指定要恢复的备份文件名" },
+			},
+			required: ["file"],
+		},
+		handler: (args) => ops.blockRollback(args.file, { backupFile: args.backupFile }),
+	},
+	{
+		name: "noname_scaffold",
+		description: "生成骨架：extension（新扩展包）/ character（武将五件套）/ skill（单个技能）/ card（卡牌）/ mode（玩法模式）/ mechanic（自定义机制）。",
+		inputSchema: {
+			type: "object",
+			properties: {
+				kind: { type: "string", enum: ["extension", "character", "skill", "card", "mode", "mechanic"] },
 				name: { type: "string" },
 				idPrefix: { type: "string", description: "内部 ID 前缀，如 threed_" },
 				style: { type: "string", enum: ["module", "classic"] },
 				id: { type: "string" },
 				title: { type: "string" },
 				desc: { type: "string" },
+				type: { type: "string" },
+				subtype: { type: "string" },
+				fullimage: { type: "boolean" },
+				destroy: { type: "string" },
+				sex: { type: "string" },
+				group: { type: "string" },
+				hp: { type: "integer" },
+				skills: { type: "array", items: { type: "string" } },
+				designer: { type: "string" },
+				pack: { type: "string" },
 			},
 			required: ["kind"],
 		},
 		handler: (args) => ops.scaffold(args.kind, args),
+	},
+	{
+		name: "noname_design_skill",
+		description: "技能/卡牌一站式设计编排（L0-A位图交集 + 原生参考 + AI/呈现规范 + 关联陷阱 + L0-B扩展模糊对比与质量评级/自定义UI/制卡/改卡蓝图）。写新技能/新卡或复杂重构前调用。",
+		inputSchema: {
+			type: "object",
+			properties: {
+				description: { type: "string", description: "技能或卡牌的完整中文描述" },
+				mode: { type: "string", enum: ["create", "modify"] },
+				preferExt: { type: "string", description: "优先加权的当前开发扩展名" },
+				top: { type: "integer" },
+			},
+			required: ["description"],
+		},
+		handler: (args) => ops.designSkill(args.description, { gameDir: GAME_DIR, mode: args.mode || "create", preferExt: args.preferExt, top: args.top || 6 }),
+	},
+	{
+		name: "noname_engine_lookup",
+		description: "底层引擎源码 AST 直查（查 noname/library/element/content.js、player.js 等的事件属性写入、方法签名与精确行号切片）。",
+		inputSchema: {
+			type: "object",
+			properties: {
+				query: { type: "string", description: "方法或事件名，支持前缀 content:useCard / player:damage / get:itemtype / game:cardsGotoPile" },
+				top: { type: "integer" },
+				maxLines: { type: "integer" },
+			},
+			required: ["query"],
+		},
+		handler: (args) => ops.engineLookup(args.query, { gameDir: GAME_DIR, top: args.top || 5, maxLines: args.maxLines || 45 }),
 	},
 	{
 		name: "noname_ext_list",

@@ -13,6 +13,7 @@ import { readFileSync, readdirSync, existsSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { dirname } from "node:path";
+import { parse } from "acorn";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const RULES_DIR = join(HERE, "rules");
@@ -29,6 +30,8 @@ import * as triggerLogSkill from "./rules/trigger-logskill.js";
 import * as costPassthrough from "./rules/cost-passthrough.js";
 import * as esmImport from "./rules/esm-import.js";
 import * as lostId from "./rules/lost-id.js";
+import * as effectCountFilter from "./rules/effect-count-filter.js";
+import * as translateStyle from "./rules/translate-style.js";
 
 export const RULES = [
 	aiParamType,
@@ -41,6 +44,8 @@ export const RULES = [
 	triggerLogSkill,
 	costPassthrough,
 	esmImport,
+	effectCountFilter,
+	translateStyle,
 ];
 
 export const RULES_BY_ID = new Map(RULES.map((r) => [r.meta.id, r]));
@@ -66,10 +71,35 @@ export function runRule(ruleModule, code, file) {
  * @param {string[]} [options.only] 只跑这些规则 ID
  * @returns {{findings:object[], byRule:Record<string,object[]>}}
  */
+export function checkSyntax(code, file = "unknown") {
+	let lastErr = null;
+	for (const sourceType of ["module", "script"]) {
+		try {
+			parse(code, { ecmaVersion: "latest", sourceType });
+			return [];
+		} catch (e) {
+			lastErr = e;
+		}
+	}
+	return [{
+		line: lastErr?.loc?.line || 0,
+		kind: "syntax-error",
+		rule: "syntax-error",
+		severity: "error",
+		message: `JS 语法错误：${lastErr?.message || "无法解析"}`,
+		file,
+	}];
+}
+
 export function validateCode(code, options = {}) {
-	const { file = "unknown", only } = options;
+	const { file = "unknown", only, skipSyntax = false } = options;
 	const findings = [];
 	const byRule = {};
+	if (!skipSyntax && (!only || only.includes("syntax-error"))) {
+		const syn = checkSyntax(code, file);
+		byRule["syntax-error"] = syn;
+		findings.push(...syn);
+	}
 	for (const rule of RULES) {
 		if (only && !only.includes(rule.meta.id)) continue;
 		const hits = runRule(rule, code, file);

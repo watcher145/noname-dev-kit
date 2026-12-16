@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "module": "L0-A Module 7: 技能修改与生命周期规范",
+  "modification_golden_rules": [
+    "规则来源以当前文件翻译 _info 为准，不迷信历史需求文档；修改前先用 block_read / search_reference 核对当前代码与 _info 差异。",
+    "同源原则：若技能有 dynamicTranslate，改状态存储键/disableSkill 条件时必须同步修改 dynamicTranslate 读取逻辑。",
+    "禁止在 filter 中产生任何副作用（不改 storage、不摸弃牌、不 log）；需要记录次数走 usable/round 或 content。",
+    "保留全部与本次修改无关的注释、docstrings 与其它子技能，仅局部精准编辑（优先 block_write 整块替换）。"
+  ],
+  "lifecycle_patterns": {
+    "disable_and_restore": {
+      "how": "禁用方调用 player.disableSkill(key, targetSkills) 使目标技能失效并自动灰显描述；恢复载体必须是独立非 group 载体技（不可进主技能 group，防被同 group 级联禁用），在 onremove(player) 调用 player.enableSkill(key)。",
+      "pitfalls": ["载体技不能挂 mark（失效展示靠描述变灰）。", "loseHp 期间可能重入，若需在失去体力后禁用，应先置禁态或先记录。"]
+    },
+    "temp_skill_and_expire": {
+      "how": "addTempSkill(skill, expireObj) 中 expireObj 的事件名必须与技能内部 trigger 不同名（或用 phaseAfter/phaseBeforeStart），避免引擎先清 expire 后不再触发收尾逻辑。",
+      "cleanup": "凡写入 player.storage[skill] 或给其他角色 addSkill 的技能，必须在 onremove(player) 里 delete storage、removeMark 并对称 removeSkill。"
+    },
+    "subskill_rules": {
+      "mounting": "subSkill 不会自动挂载：自己触发进主技能 group；他人可用必须在 init 中遍历 game.countPlayer 添加并在 onremove 拆除。",
+      "translation": "subSkill 禁止写外部 <subId>_info；需要独立名写内嵌 name 属性。"
+    }
+  }
+}

@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "description": "L0-A Module 2: Tier-1 泛用元素矩阵（原生高频 > 250 技能，位图存交集用，本表存汇总规范与代表范例）",
+  "groups": [
+    {
+      "group": "phase_triggers",
+      "label": "阶段与回合时机",
+      "items": [
+        { "id": "trig:player:phaseZhunbeiBegin", "meaning": "准备阶段开始时（注意无 phaseZhunbeiAfter 做本阶结束；用 phaseZhunbeiEnd）", "benchmarks": ["guanxing", "yingzi", "biyue"] },
+        { "id": "trig:player:phaseDrawBegin2", "meaning": "摸牌阶段摸牌前（改 num 用 trigger.num += / -=，或跳过阶段）", "benchmarks": ["yingzi", "reluoyi", "tuxi"] },
+        { "id": "trig:player:phaseUseBegin", "meaning": "出牌阶段开始时", "benchmarks": ["xiaoji", "qiaobian"] },
+        { "id": "trig:player:phaseJieshuBegin", "meaning": "结束阶段开始时（区别于回合结束 phaseEnd / phaseAfter）", "benchmarks": ["biyue", "jushou"] },
+        { "id": "trig:player:phaseBegin", "meaning": "回合开始前/开始时", "benchmarks": ["shensu", "qiaobian"] },
+        { "id": "trig:player:phaseEnd", "meaning": "整回合结束时机（弃牌/结束阶段之后）", "benchmarks": ["biyue", "rende"] },
+        { "id": "trig:player:phaseAfter", "meaning": "整回合彻底结束后（常用于 tempSkill expire 与回合级清理）", "benchmarks": ["shensu"] }
+      ]
+    },
+    {
+      "group": "card_use_triggers",
+      "label": "用牌与指定目标时机",
+      "items": [
+        { "id": "trig:player:useCard", "meaning": "使用牌时（含无懈/延时/装备，改 effectCount/directHit 须先在 filter 筛牌型）", "benchmarks": ["jizhi", "clanfenshi"] },
+        { "id": "trig:player:useCardToPlayered", "meaning": "使用牌指定目标后（多目标各触发一次，或取 isFirstTarget 只一次）", "benchmarks": ["tongli", "liegong"] },
+        { "id: "trig:target:useCardToTargeted", "meaning": "成为牌的目标后（目标视角，防重入/抵消常在此）", "benchmarks": ["qianxun", "kongcheng"] }
+      ]
+    },
+    {
+      "group": "damage_lose_triggers",
+      "label": "伤害、濒死与失去牌时机",
+      "items": [
+        { "id": "trig:player:damageEnd", "meaning": "受到伤害后（卖血流经典入口，可用 getIndex 拆多点伤害）", "benchmarks": ["yiji", "jianxiong", "ganglie"] },
+        { "id": "trig:source:damageSource", "meaning": "造成伤害后（伤害来源视角）", "benchmarks": ["luanji", "kuanggu"] },
+        { "id": "trig:player:damageBegin4", "meaning": "受到伤害时（增减伤害/防止伤害最稳入口：trigger.num / trigger.cancel()）", "benchmarks": ["tianxiang", "buqu"] },
+        { "id": "trig:player:loseAfter", "meaning": "失去牌后（注意配合 global: loseAsyncAfter / equipAfter 并注意去重与 getlx）", "benchmarks": ["lianying", "xiaoji"] },
+        { "id": "trig:player:gainAfter", "meaning": "获得牌后（注意 trigger.getParent('draw') 等区分来源）", "benchmarks": ["rende", "mizhao"] }
+      ]
+    },
+    {
+      "group": "enable_and_flags",
+      "label": "主动启用与引擎托管标签",
+      "items": [
+        { "id": "enable:phaseUse", "meaning": "出牌阶段主动技，配 usable/round 与显式 ai.order", "benchmarks": ["rende", "zhiheng", "lijian"] },
+        { "id": "enable:chooseToUse", "meaning": "主动使用或响应使用转化（如用杀/用闪/用桃），需配 viewAs 或 chooseButton+backup", "benchmarks": ["wusheng", "qingguo", "jijiu"] },
+        { "id": "enable:chooseToRespond", "meaning": "打出类转化（如决斗/南蛮出杀、万箭出闪），勿漏 ai.respondSha/respondShan", "benchmarks": ["wusheng", "longdan"] },
+        { "id": "flag:usable", "meaning": "阶段/回合限次（1 / 函数 / 动态）由引擎 filterTrigger 统计", "benchmarks": ["zhiheng", "lijian"] },
+        { "id": "flag:round", "meaning": "每轮限次（round: 1 自动生成 _roundcount 轮数角标与自动重置）", "benchmarks": ["qianxun"] },
+        { "id": "flag:limited", "meaning": "限定技（自动补 mark 与动画，content 内调 player.awakenSkill）", "benchmarks": ["luoyi", "niepan"] },
+        { "id": "flag:locked", "meaning": "锁定技展示标签（强发触发另需 forced: true；纯 mod/trigger+forced 由引擎自动判锁定）", "benchmarks": ["paoxiao", "mashu"] }
+      ]
+    }
+  ]
+}

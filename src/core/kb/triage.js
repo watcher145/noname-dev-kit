@@ -157,6 +157,7 @@ export function triage(text, options = {}) {
 		probe: pitfall.probe,
 		detector: pitfall.detector || null,
 		docs: pitfall.docs || [],
+		references: pitfall.references || [],
 	}));
 
 	return { ok: true, query, hits, matchedRoutes, errors: kb.errors };

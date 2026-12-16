@@ -6,7 +6,7 @@ import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const tests = ["triage-acceptance.mjs", "validate-rules.mjs", "blocks.mjs", "dsh-plugin.mjs", "mcp-smoke.mjs"];
+const tests = ["triage-acceptance.mjs", "validate-rules.mjs", "blocks.mjs", "search.mjs", "l0-l1-engine.mjs", "dsh-plugin.mjs", "mcp-smoke.mjs"];
 
 let failed = 0;
 for (const name of tests) {

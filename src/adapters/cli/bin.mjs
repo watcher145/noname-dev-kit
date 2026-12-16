@@ -63,7 +63,9 @@ const USAGE = `noname-dev-kit CLI
   block list   <文件>                 列出锚点区块
   block read   <文件> <kind:id>       读单个区块
   block write  <文件> --json '<JSON>' 写区块（备份+校验+保真+防丢ID）
-  scaffold     <kind> [--name X] [--prefix p]  生成骨架
+  scaffold     <kind> [--name X] [--prefix p]  生成骨架（含 card）
+  design       "<描述>"               L0-A位图交集 + AI/呈现 + L0-B扩展/蓝图设计简报
+  engine       <query> [--game-dir DIR] 引擎底层源码 AST 直查（如 content:useCard / player:damage）
   ext list     --game-dir DIR         列出扩展包
 
 环境变量 NONAME_DIR 可代替 --game-dir。`;
@@ -94,19 +96,42 @@ try {
 			process.exit(1);
 		}
 	} else if (group === "validate") {
-		out(ops.validatePath(positional[0] || "."));
+		out(ops.validatePath(action || positional[0] || ".", { block: flags.block }));
+	} else if (group === "search") {
+		out(ops.searchReference(positional[0] || action || "", { gameDir, scope: flags.scope || "all", byId: Boolean(flags.id), top: Number(flags.top) || 5 }));
 	} else if (group === "block") {
 		if (action === "list") out(ops.blockRead(positional[0], null));
 		else if (action === "read") out(ops.blockRead(positional[0], positional[1]));
 		else if (action === "write") {
 			if (!flags.json) out({ ok: false, error: "需要 --json '<区块数组 JSON>'" });
 			else out(ops.blockWrite(positional[0], JSON.parse(flags.json), { declaredDeletes: flags.deletes ? String(flags.deletes).split(",") : [] }));
+		} else if (action === "rollback") {
+			out(ops.blockRollback(positional[0], { backupFile: flags.bak }));
 		} else {
 			console.error(`未知 block 子命令：${action}\n\n${USAGE}`);
 			process.exit(1);
 		}
 	} else if (group === "scaffold") {
-		out(ops.scaffold(action, { name: flags.name, idPrefix: flags.prefix, style: flags.style, id: flags.id, title: flags.title, desc: flags.desc }));
+		out(
+			ops.scaffold(action, {
+				name: flags.name,
+				idPrefix: flags.prefix,
+				style: flags.style,
+				id: flags.id,
+				title: flags.title,
+				desc: flags.desc,
+				type: flags.type,
+				subtype: flags.subtype,
+				fullimage: Boolean(flags.fullimage),
+				destroy: flags.destroy,
+			}),
+		);
+	} else if (group === "design") {
+		const desc = [action, ...positional].filter(Boolean).join(" ");
+		out(ops.designSkill(desc, { gameDir, mode: flags.mode || "create", preferExt: flags.ext || null, top: Number(flags.top) || 6 }));
+	} else if (group === "engine") {
+		const q = [action, ...positional].filter(Boolean).join(" ");
+		out(ops.engineLookup(q, { gameDir, top: Number(flags.top) || 5, maxLines: Number(flags["max-lines"]) || 45 }));
 	} else if (group === "ext") {
 		if (action === "list") out(ops.listExtensions(gameDir));
 		else {

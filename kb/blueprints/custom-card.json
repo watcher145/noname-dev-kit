@@ -1,0 +1,11 @@
+{
+  "id": "BP-custom-card",
+  "title": "L0-B 自定义卡牌蓝图（含 fullimage / cardPrompt / destroy / equipSkill 分离）",
+  "rules": [
+    "卡牌定义 ID 与附带技能 ID 严格分离（装备/全局派生技命名为 <cardId>_skill，设 equipSkill: true）。",
+    "全图卡使用 fullimage: true + image(player, card)（可动态生成），常规卡使用 fullskin: true。",
+    "需要进弃牌堆即移除/两阶段销毁时用 destroy: 'discardPile' 或结合 card.storage._selfDestroyed。",
+    "必须补齐 cardId 与 cardId_info 翻译、ai.basic / ai.result / ai.tag 评估。"
+  ],
+  "template": "export const cards = {\n\t__CARD_ID__: {\n\t\tfullskin: true,\n\t\ttype: \"__CARD_TYPE__\",\n\t\t// subtype: \"equip1\", // 装备牌必填 equip1~equip5\n\t\tenable: true,\n\t\tselectTarget: 1,\n\t\tfilterTarget(card, player, target) {\n\t\t\treturn target !== player;\n\t\t},\n\t\t// cardPrompt(card, player) { return \"动态悬浮提示\"; },\n\t\t// destroy: \"discardPile\",\n\t\t// skills: [\"__CARD_ID___skill\"],\n\t\tasync content(event, trigger, player) {\n\t\t\tconst { target } = event;\n\t\t\tawait target.draw();\n\t\t},\n\t\tai: {\n\t\t\tbasic: {\n\t\t\t\torder: 6,\n\t\t\t\tuseful: 4,\n\t\t\t\tvalue: 6,\n\t\t\t},\n\t\t\tresult: {\n\t\t\t\ttarget: 1,\n\t\t\t},\n\t\t},\n\t},\n};\n"
+}

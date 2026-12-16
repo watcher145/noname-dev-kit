@@ -11,3 +11,7 @@ export { lostId } from "./validate/index.js";
 export { collectDefinedIds, checkLostIds } from "./validate/rules/lost-id.js";
 export { buildCodeMask, maskCode, maskComments, scanFullwidth, lineOf, lineText } from "./validate/code-mask.js";
 export { listBlocks, readBlock, writeBlocks, checkFidelity, stripAnchors, writeFileWithBackup, readFileSafe, KINDS } from "./blocks/index.js";
+export { loadNativeKb, clearNativeKbCache, extractElementsFromQuery, intersectElementBitmaps, getElementInfo, lookupNativeCard } from "./kb/native.js";
+export { designSkill } from "./kb/design.js";
+export { engineLookup, clearEngineLookupCache } from "./engine/lookup.js";
+export { searchReference, clearSearchCache, scoreExtensionQuality } from "./search/index.js";

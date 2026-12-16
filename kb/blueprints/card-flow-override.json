@@ -1,0 +1,6 @@
+{
+  "id": "BP-card-flow-override",
+  "title": "L0-B 原生卡牌流程包装与改造蓝图",
+  "when": "需要在不修改本体 card/*.js 的前提下，改变原生牌（如【推心置腹】【兵临城下】【树上开花】）的选目标、亮出、额外结算或弃置分支。",
+  "template": "const __SKILL_ID__ = {\n\tinit(player) {\n\t\tconst cardDef = lib.card.__NATIVE_CARD__;\n\t\tif (cardDef && !cardDef.__wrapped___SKILL_ID__) {\n\t\t\tconst origContent = cardDef.content;\n\t\t\tcardDef.__wrapped___SKILL_ID__ = true;\n\t\t\tcardDef.content = async function (event, trigger, player2) {\n\t\t\t\tif (event.card?.storage?.__SKILL_ID__) {\n\t\t\t\t\t// TODO: 仅对本技能产出的带标记虚拟牌走扩展改造流程\n\t\t\t\t\treturn;\n\t\t\t\t}\n\t\t\t\treturn origContent.apply(this, arguments);\n\t\t\t};\n\t\t}\n\t},\n\t// 发动时使用 get.autoViewAs({ name: '__NATIVE_CARD__', storage: { __SKILL_ID__: true } }, cards)\n};"
+}
